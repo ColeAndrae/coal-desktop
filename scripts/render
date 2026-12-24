@@ -1,0 +1,15 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+swiftc Demo/Render.swift -o .build/renderer
+mkdir -p docs
+.build/renderer | ffmpeg -y -v error -f rawvideo -pix_fmt rgba -s 1920x1280 -r 30 -i - \
+  -an -map_metadata -1 -c:v libx264 -pix_fmt yuv420p -preset fast -crf 14 -movflags +faststart docs/coal.mp4
+# Two passes bound memory even when the recording grows.
+scale="fps=15,scale=1080:-1:flags=lanczos"
+ffmpeg -y -v error -i docs/coal.mp4 -vf "$scale,palettegen" -frames:v 1 .build/palette.png
+ffmpeg -y -v error -i docs/coal.mp4 -i .build/palette.png \
+  -lavfi "$scale[x];[x][1:v]paletteuse=dither=none:diff_mode=rectangle" -loop 0 docs/coal.gif
+ffmpeg -v error -xerror -i docs/coal.gif -f null -
+ffmpeg -v error -xerror -i docs/coal.mp4 -f null -
+du -h docs/coal.*

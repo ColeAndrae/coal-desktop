@@ -1,0 +1,56 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orbital paths</title>
+<style>
+html {background:#101318;color:#ebeff3;font:14px ui-monospace,monospace}
+body {margin:0;padding:6vh 7%;box-sizing:border-box;height:100vh;display:flex;flex-direction:column}
+h1 {font:500 5.4vh -apple-system;letter-spacing:-.04em;margin:1.5vh 0}
+header,footer {display:flex;align-items:center;justify-content:space-between}
+header {color:#94cbc2;letter-spacing:.12em;text-transform:uppercase;font-size:12px}
+p {margin:0;color:#9daab4}
+svg {flex:1;min-height:0;width:100%}
+footer {border-top:1px solid #32363d;padding-top:3vh}
+footer b {font-weight:500}
+</style>
+<header>01 &nbsp; / &nbsp; Launch speed <span>2,400 steps</span></header>
+<h1>Three paths around a star</h1><p>Unit gravity &nbsp;·&nbsp; Δt = 0.01</p>
+<svg viewBox="0 0 600 475" id="plot" xmlns="http://www.w3.org/2000/svg">
+<defs><radialGradient id="shine"><stop stop-color="#ffcd87" stop-opacity=".55"/><stop offset="1" stop-color="#fbb46b" stop-opacity="0"/></radialGradient></defs>
+<g id="paths" transform="translate(347,238)"></g>
+</svg>
+<footer><b style="color:#edbe74">● 0.80</b><b style="color:#92d8c6">● 1.00</b><b style="color:#98b9fb">● 1.12</b></footer>
+<script>
+function draw(tag, attrs) {
+  const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [k,v] of Object.entries(attrs)) node.setAttribute(k,v);
+  document.getElementById("paths").append(node);
+  return node;
+}
+for(let r=45;r<=225;r+=45) draw("circle",{r,fill:"none",stroke:"#252e37","stroke-dasharray":"2 4"});
+draw("path",{d:"M-315 0H222M0 225V-225",stroke:"#262c34"});
+draw("circle",{r:52,fill:"url(#shine)"});
+draw("circle",{r:11,fill:"#ffdb9c"});
+const planets = [];
+for (let [vy,color] of [[.8,"#edbe74"],[1,"#92d8c6"],[1.12,"#98b9fb"]]) {
+  let x=1,y=0,vx=0,points=[],dt=.01;
+  for(let step=0;step<2400;step++){
+    let k=dt/Math.hypot(x,y)**3;
+    vx-=k*x;vy-=k*y;x+=dt*vx;y+=dt*vy;points.push([x*161,-y*161]);
+  }
+  draw("polyline",{points:points.join(" "),fill:"none",stroke:color,"stroke-width":1.6});
+  const [cx,cy]=points.at(-1);
+  const halo=draw("circle",{cx,cy,r:13,fill:color,opacity:.12});
+  const core=draw("circle",{cx,cy,r:5.5,fill:color});
+  planets.push({points,halo,core});
+}
+function orbit(t) {
+  for (const {points,halo,core} of planets) {
+    const [x,y] = points[t % points.length];
+    for (const marker of [halo,core]) {
+      marker.setAttribute("cx", x);
+      marker.setAttribute("cy", y);
+    }
+  }
+}
+</script>

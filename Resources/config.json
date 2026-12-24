@@ -1,0 +1,17 @@
+{
+  "project": "~",
+  "sessions": [
+    { "name": "Atlas", "command": ["codex"] },
+    { "name": "Mentor", "command": ["codex"] },
+    { "name": "Forge", "command": ["codex"] }
+  ],
+  "editor": ["vim", "-Nu", "{resources}/coal.vim", "-i", "NONE"],
+  "journal": ["vim", "-Nu", "{resources}/journal.vim", "-i", "NONE"],
+  "shell": ["{shell}", "-l"],
+  "font": "JetBrainsMono-Regular",
+  "fontSize": 14,
+  "split": 0.5,
+  "globalShortcuts": false,
+  "restoreTabs": false,
+  "filterAds": true
+}

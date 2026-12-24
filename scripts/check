@@ -1,0 +1,10 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+swift build --disable-automatic-resolution --product Checks
+.build/debug/Checks
+scripts/privacy
+if [[ ${1:-} = --core ]]; then exit 0; fi
+# This executable never replaces the normal debug or release build.
+swift build --disable-automatic-resolution --scratch-path .build/probe --product Coal -Xswiftc -DSHOWCASE
+.build/probe/debug/Coal "$@"

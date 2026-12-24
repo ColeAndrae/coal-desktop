@@ -1,0 +1,26 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+swift build -c release --disable-automatic-resolution --product Coal
+dest=dist/Coal.app
+mkdir -p dist
+stage=$(mktemp -d "$PWD/.build/bundle.XXXXXXXX")
+app="$stage/Coal.app/Contents"
+mkdir -p "$app/MacOS" "$app/Resources"
+install -m 755 .build/release/Coal "$app/MacOS/Coal"
+install -m 644 scripts/Info.plist "$app/Info.plist"
+install -m 644 LICENSE Resources/{Coal.icns,SwiftTerm-LICENSE.txt,config.json,coal.vim,journal.vim,youtube-audio.js} "$app/Resources/"
+plutil -lint "$app/Info.plist"
+codesign --force --sign - --timestamp=none --options runtime "$stage/Coal.app"
+codesign --verify --strict --verbose=2 "$stage/Coal.app"
+"$app/MacOS/Coal" --verify
+if [[ -e "$dest" ]]; then
+    test ! -L "$dest"
+    test "$(plutil -extract CFBundleIdentifier raw -o - "$dest/Contents/Info.plist")" = "app.coal.workspace"
+    mv "$dest" "$stage/previous.app"
+fi
+if ! mv "$stage/Coal.app" "$dest"; then
+    if [[ -e "$stage/previous.app" ]]; then mv "$stage/previous.app" "$dest"; fi
+    exit 1
+fi
+echo "Ready  ·  open dist/Coal.app"

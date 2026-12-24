@@ -1,0 +1,49 @@
+#!/usr/bin/python3
+"""Check files selected for distribution, including new files before first commit."""
+import pathlib
+import re
+import subprocess
+import sys
+
+files = subprocess.check_output(["git","ls-files","-z","--cached","--others","--exclude-standard"])
+binary = {"docs/coal.gif","docs/coal.mp4","Resources/Coal.icns"}
+patterns = {
+    "local path": rb"/(?:Users|home|private/var/folders)/[\w.-]+/",
+    "email": rb"[\w.+-]+@[\w-]+(?:\.[\w-]+)+",
+    "private key": rb"-----BEGIN [A-Z ]*PRIVATE KEY-----",
+    "credential": rb"(?:gh[pousr]_|github_pat_|sk-|xox[baprs]-)[a-zA-Z0-9_-]{16,}",
+    "phone": rb"(?<![\w])(?:\+?1[ .-]?)?\(?[2-9]\d\d\)?[ .-]?\d{3}[ .-]?\d{4}(?![\w])",
+    "session identifier": rb"(?i)\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b",
+}
+errors = []
+for item in files.split(b"\x00"):
+    if not item:
+        continue
+    p = pathlib.Path(item.decode())
+    if p.is_symlink() or not p.is_file():
+        errors.append((p, "symlink or missing file"))
+        continue
+    if p.parts[0] not in {"Sources","Demo","Tests","scripts","Resources","docs",".github",
+                         ".gitignore","Package.swift","Package.resolved","LICENSE","README.md","SECURITY.md"}:
+        errors.append((p,"unreviewed top-level path"))
+    if p.suffix.lower() in {".db",".sqlite",".log",".pem",".p8",".key",".bak",".env",".csv",".zip"}:
+        errors.append((p,"private or generated extension"))
+    data = p.read_bytes()
+    if str(p) in binary:
+        if len(data) > 8_000_000:
+            errors.append((p,"media size budget"))
+        checks = {"local path":patterns["local path"]}
+    else:
+        try:
+            data.decode("utf-8")
+        except UnicodeDecodeError:
+            errors.append((p,"unreviewed binary"))
+        checks = patterns
+    for kind, pattern in checks.items():
+        if re.search(pattern, data):
+            errors.append((p,kind))
+if errors:
+    for path, reason in errors:
+        print(f"{path} · {reason}", file=sys.stderr)
+    sys.exit(1)
+print("PASS  distribution file checks")
