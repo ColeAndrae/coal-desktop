@@ -40,12 +40,24 @@ struct Profile {
         return Profile(data: data, resources: resources, config: config, environment: environment)
     }
 
+    // Finder does not run shell startup files. Prefer the existing path and
+    // standard bins, then consider versioned Homebrew Node interpreters.
+    private static let nodeBins: [String] = {
+        ["/opt/homebrew/opt", "/usr/local/opt"].flatMap { root -> [String] in
+            let names = (try? FileManager.default.contentsOfDirectory(atPath: root)) ?? []
+            return names.filter { $0.range(of: "^node@[0-9]+$", options: .regularExpression) != nil }
+                .sorted { $0.compare($1, options: .numeric) == .orderedDescending }
+                .map { root + "/" + $0 + "/bin" }
+                .filter { FileManager.default.isExecutableFile(atPath: $0 + "/node") }
+        }
+    }()
+
     func command(_ pane: Pane) throws -> (String, [String], [String], String) {
         let (args, folder) = config.launch(pane)
         var env = environment
         let home = env["HOME"] ?? NSHomeDirectory()
-        let path = [env["PATH"] ?? "", "/opt/homebrew/bin", "/usr/local/bin", home + "/.local/bin",
-                    home + "/.npm-global/bin", home + "/.cargo/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"]
+        let path = ([env["PATH"] ?? "", "/opt/homebrew/bin", "/usr/local/bin", home + "/.local/bin",
+                    home + "/.npm-global/bin", home + "/.cargo/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"] + Self.nodeBins)
             .joined(separator: ":").split(separator: ":").filter { $0.hasPrefix("/") }.joined(separator: ":")
         func expand(_ s: String) -> String {
             if s == "~" || s.hasPrefix("~/") { return home + String(s.dropFirst()) }

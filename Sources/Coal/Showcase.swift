@@ -229,11 +229,18 @@ final class Showcase {
             // Only explicit, version-only probes. Do not start authenticated conversations.
             var other = config
             var environment = env
-            environment["PATH"] = ProcessInfo.processInfo.environment["PATH"]
+            // Finder supplies a short path. Resolve only the requested binaries
+            // on the caller's PATH so dependent interpreters still have to work.
+            let caller = ProcessInfo.processInfo.environment["PATH"] ?? ""
+            guard let codex = Launch.executable("codex",path:caller),
+                  let claude = Launch.executable("claude",path:caller),
+                  let nvim = Launch.executable("nvim",path:caller) else {
+                throw Invalid("Install Codex, Claude Code and Neovim for --providers.")
+            }
             environment["CODEX_HOME"] = home.appendingPathComponent(".codex").path
             environment["CLAUDE_CONFIG_DIR"] = home.appendingPathComponent(".claude").path
-            other["sessions"] = ["codex","claude"].map { ["name":$0, "command":[$0,"--version"]] }
-            other["editor"] = ["nvim","-u","NONE","-i","NONE","orbit.py"]
+            other["sessions"] = [codex,claude].map { ["name":URL(fileURLWithPath:$0).lastPathComponent, "command":[$0,"--version"]] }
+            other["editor"] = [nvim,"-u","NONE","-i","NONE","orbit.py"]
             let alternate = Profile(data:home,resources:resources,
                 config:try Configuration.read(JSONSerialization.data(withJSONObject:other)),environment:environment)
             for (pane,expected) in [(Pane.session(0),"codex"),(.session(1),"claude"),(.tool(.code),"hypot")] {
