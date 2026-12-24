@@ -1,11 +1,19 @@
 #!/usr/bin/python3
 """Check files selected for distribution, including new files before first commit."""
+import argparse
 import pathlib
 import re
 import subprocess
 import sys
 
-files = subprocess.check_output(["git","ls-files","-z","--cached","--others","--exclude-standard"])
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--history", action="store_true", help="Also scan every reachable local commit tree")
+args = parser.parse_args()
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args])
+
 binary = {"docs/coal.gif","docs/coal.mp4","Resources/Coal.icns"}
 patterns = {
     "local path": rb"/(?:Users|home|private/var/folders)/[\w.-]+/",
@@ -16,32 +24,61 @@ patterns = {
     "session identifier": rb"(?i)\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b",
 }
 errors = []
-for item in files.split(b"\x00"):
-    if not item:
-        continue
-    p = pathlib.Path(item.decode())
-    if p.is_symlink() or not p.is_file():
-        errors.append((p, "symlink or missing file"))
-        continue
+seen = set()
+
+
+def check(p, data, source):
+    def reject(reason):
+        errors.append((p, f"{source} · {reason}"))
+
     if p.parts[0] not in {"Sources","Demo","Tests","scripts","Resources","docs",".github",
                          ".gitignore","Package.swift","Package.resolved","LICENSE","README.md","SECURITY.md"}:
-        errors.append((p,"unreviewed top-level path"))
-    if p.suffix.lower() in {".db",".sqlite",".log",".pem",".p8",".key",".bak",".env",".csv",".zip"}:
-        errors.append((p,"private or generated extension"))
-    data = p.read_bytes()
+        reject("unreviewed top-level path")
+    if p.name.lower().startswith(".env") or p.suffix.lower() in {".db",".sqlite",".log",".pem",".p8",".key",".bak",".env",".csv",".zip"}:
+        reject("private or generated extension")
     if str(p) in binary:
         if len(data) > 8_000_000:
-            errors.append((p,"media size budget"))
+            reject("media size budget")
         checks = {"local path":patterns["local path"]}
     else:
         try:
             data.decode("utf-8")
         except UnicodeDecodeError:
-            errors.append((p,"unreviewed binary"))
+            reject("unreviewed binary")
         checks = patterns
     for kind, pattern in checks.items():
         if re.search(pattern, data):
-            errors.append((p,kind))
+            reject(kind)
+
+def objects(records, source, *, staged=False):
+    for record in records.split(b"\0"):
+        if not record:
+            continue
+        meta, raw_path = record.split(b"\t", 1)
+        mode, second, third = meta.split()
+        oid = second if staged else third
+        path = pathlib.Path(raw_path.decode())
+        if mode not in (b"100644", b"100755"):
+            errors.append((path, f"{source} · unexpected file type"))
+            continue
+        if (path, oid) not in seen:
+            seen.add((path, oid))
+            check(path, git("cat-file", "blob", oid), source)
+
+
+# Read actual Git blobs independently. A clean working file can mask staged data.
+for raw in git("ls-files", "--cached", "--others", "--exclude-standard", "-z").split(b"\0"):
+    if raw:
+        path = pathlib.Path(raw.decode())
+        if path.is_symlink() or not path.is_file():
+            errors.append((path, "symlink or missing file"))
+        else:
+            check(path, path.read_bytes(), "working tree")
+
+objects(git("ls-files", "-sz"), "index", staged=True)
+if args.history:
+    for tree in set(git("log", "--all", "--format=%T").splitlines()):
+        objects(git("ls-tree", "-rz", tree.decode()), "history")
 if errors:
     for path, reason in errors:
         print(f"{path} · {reason}", file=sys.stderr)

@@ -14,10 +14,11 @@ Run these commands from a clean checkout on a Mac with a graphical login. No rec
 ```sh
 scripts/check --core
 scripts/check
+scripts/privacy --history
 scripts/build
 ```
 
-The core suite checks 90,000 seeded transitions plus configuration, dates, path lookup, address policies and serialization. The distribution scanner looks for common sensitive data and unexpected files. Review the staged diff and media manually as well.
+The core suite checks 90,000 seeded transitions plus configuration, dates, path lookup, address policies and serialization. The distribution scanner looks for common sensitive data and unexpected files in the working tree and Git index. Before publishing, use the history option to check every reachable commit too. Review the staged diff and media manually as well.
 
 The integration suite builds a separate executable with `SHOWCASE`. It runs disposable Vim and Bash processes, injects events directly into its own offscreen window and uses an ephemeral WebKit store. It checks focus, terminal reuse, Python output, journal saves, tab deletion, local filtering compilation and link hints. The timing is elapsed time for 240 warm dispatches. It excludes cold starts, screen compositing, model inference and network latency.
 

@@ -78,3 +78,19 @@ check(restored.saved.count == 1, "Bookmark persistence")
 lib.toggle("https://example.org")
 check(lib.saved.isEmpty, "Bookmark removal")
 print("PASS  90,000 transitions · configuration · launch · dates · addresses · storage")
+
+var padded = session
+padded["name"] = "  review  "
+check(config("sessions",[session,padded]) == nil, "Visually duplicate session")
+check(config("editor",["  "]) == nil, "Whitespace executable")
+check(config("project","/a\u{0}b") == nil, "Invalid path")
+var invalid = object
+invalid["sessions"] = [["name":"Build", "command":["cli",42]]]
+let badCommand = try JSONSerialization.data(withJSONObject:invalid)
+do {
+    _ = try Configuration.read(badCommand)
+    fatalError("Accepted number in argv")
+} catch {
+    check(error.localizedDescription.contains("sessions[0].command[1]"), "Missing configuration location")
+}
+print("PASS  session labels · invalid paths · configuration diagnostics")

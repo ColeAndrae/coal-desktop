@@ -82,21 +82,37 @@ public struct Configuration: Decodable {
     public let restoreTabs, filterAds: Bool
 
     public static func read(_ data: Data) throws -> Self {
-        let c = try JSONDecoder().decode(Self.self, from: data)
+        func diagnostic(_ context: DecodingError.Context, key: CodingKey? = nil) -> Invalid {
+            let keys = context.codingPath + (key.map { [$0] } ?? [])
+            var location = ""
+            for item in keys {
+                if let i = item.intValue { location += "[\(i)]" }
+                else { location += (location.isEmpty ? "" : ".") + item.stringValue }
+            }
+            return Invalid(location.isEmpty ? "Check the JSON syntax in config.json." :
+                "Check \(location) in config.json. The value is missing or has the wrong type.")
+        }
+        let c: Self
+        do { c = try JSONDecoder().decode(Self.self, from: data) }
+        catch DecodingError.typeMismatch(_, let context) { throw diagnostic(context) }
+        catch DecodingError.valueNotFound(_, let context) { throw diagnostic(context) }
+        catch DecodingError.keyNotFound(let key, let context) { throw diagnostic(context, key: key) }
+        catch DecodingError.dataCorrupted(let context) { throw diagnostic(context) }
         guard (1...9).contains(c.sessions.count),
               Set(c.sessions.map { $0.name.lowercased() }).count == c.sessions.count,
-              c.sessions.allSatisfy({ (1...24).contains($0.name.trimmingCharacters(in: .whitespaces).count) &&
+              c.sessions.allSatisfy({ (1...24).contains($0.name.count) &&
+                  $0.name == $0.name.trimmingCharacters(in: .whitespaces) &&
                   $0.name.rangeOfCharacter(from: .controlCharacters) == nil })
-        else { throw Invalid("Use 1–9 unique session names of 1–24 characters.") }
+        else { throw Invalid("Use 1–9 unique session names of 1–24 characters without leading or trailing spaces.") }
         for args in c.sessions.map(\.command) + [c.editor, c.journal, c.shell] {
-            guard let first = args.first, !first.isEmpty, !args.contains(where: { $0.contains("\0") })
+            guard let first = args.first, !first.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !args.contains(where: { $0.contains("\0") })
             else { throw Invalid("Every command needs an executable and valid arguments.") }
         }
         guard (10...26).contains(c.fontSize), (0.3...0.7).contains(c.split) else {
             throw Invalid("Use a font size of 10–26 and a split between 0.3 and 0.7.")
         }
         for path in [c.project] + c.sessions.compactMap(\.directory) {
-            guard path.hasPrefix("/") || path == "~" || path.hasPrefix("~/") else {
+            guard !path.contains("\0"), path.hasPrefix("/") || path == "~" || path.hasPrefix("~/") else {
                 throw Invalid("Use an absolute directory or a path starting with ~/.")
             }
         }

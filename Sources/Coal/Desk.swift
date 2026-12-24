@@ -32,7 +32,10 @@ final class Strip: NSView {
             button.frame = CGRect(x: x, y: 0, width: round(CGFloat(i+1)*step) - x, height: bounds.height)
         }
     }
+    private var selected: Int?
     func select(_ index: Int) {
+        guard selected != index else { return }
+        selected = index
         for (i, button) in buttons.enumerated() {
             let p = NSMutableParagraphStyle()
             p.alignment = .center
@@ -131,6 +134,10 @@ final class Desk: NSView {
     func change(_ action: Action) {
         browser?.hints.stop()
         state.handle(action)
+        render()
+    }
+
+    private func render() {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
@@ -192,7 +199,7 @@ final class Desk: NSView {
         } else if state.focused == .tool(.web) { return browser?.key(event) ?? false }
         else if m == .command, k == "r", consoles[state.focused]?.ended == true {
             consoles.removeValue(forKey: state.focused)
-            change(.select(state.focused))
+            render()
         } else if m == [.command,.shift], let c = consoles[state.focused], ["j","k"].contains(k) {
             if k == "j" { c.scrollUp(lines: 12) } else { c.scrollDown(lines: 12) }
         } else { return false }

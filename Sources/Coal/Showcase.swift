@@ -222,9 +222,31 @@ final class Showcase {
             try JSONSerialization.data(withJSONObject:frames).write(to:output.appendingPathComponent("sequence.json"))
         }
         key("w")
+        // Closing two adjacent picker rows must keep the original live tab.
+        for label in ["B", "C"] {
+            web.sample("<title>\(label)</title><p>Temporary tab</p>")
+            try wait("Secondary fixture") { web.current?.title == label && web.current?.isLoading == false }
+        }
+        key("\t",.control,code:48)
+        guard web.current === page else { throw Invalid("Cycle to first tab") }
         key("t",.command)
+        key("k",[])
         key("\u{7f}",[],code:51)
-        precondition(web.count == 0)
+        key("\u{7f}",[],code:51)
+        guard web.count == 1 && web.current === page else { throw Invalid("Delete jumped to the live tab") }
+        key("\u{7f}",[],code:51)
+        guard web.count == 0 && win.firstResponder is NSTextView else { throw Invalid("Empty Web lost search focus") }
+        // An intentional exit and restart should retain the expanded layout.
+        key("t")
+        key("\r",.command,code:36)
+        terminal.send(txt:"exit\r")
+        try wait("Shell did not exit") { terminal.ended }
+        key("r",.command)
+        try wait("Shell restart") { desk.consoles[shell] !== terminal && text(shell).contains("orbit") }
+        guard desk.state.expanded && desk.left.isHidden && win.firstResponder === desk.consoles[shell]
+        else { throw Invalid("Restart changed layout or focus") }
+        key("\r",.command,code:36)
+        print("PASS  adjacent tab deletion · empty search focus · expanded shell restart")
         if CommandLine.arguments.contains("--providers") {
             // Only explicit, version-only probes. Do not start authenticated conversations.
             var other = config

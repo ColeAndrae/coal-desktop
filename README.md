@@ -10,7 +10,7 @@ The demo uses real Coal panes, a fictional project and scripted AI replies. It r
 
 ## Start
 
-Use macOS 14 or later with Swift 6.1 or later and Apple Command Line Tools. Build from the repository root.
+Use macOS 14 or later with Swift 6.1 or later and Apple Command Line Tools. From the repository root, run the following commands. The first build needs a network connection to download dependencies.
 
 ```sh
 scripts/build
@@ -65,7 +65,7 @@ In the bundled Vim profile, press Esc first, then Space followed by the letter. 
 
 ### Web
 
-**⌘T** opens the tab picker. Type to search or enter an address. Use **J/K** to move up/down on an empty query, **Ctrl-J/K** when filtering, **/** to start a literal query, and **Delete** to close a selected tab on an empty query. **⌘L** replaces the current address. **⌘D** toggles a saved suggestion. **⌘J** labels visible links, with Shift on the final letter to queue a background tab.
+**⌘T** opens the tab picker. Type to search or enter an address. Use **J/K** to move up/down on an empty query, **Ctrl-J/K** when filtering, **/** to start a literal query, and **Delete** to close a selected tab on an empty query. **⌘L** selects the current address for replacement. **⌘D** toggles a saved suggestion. **⌘J** labels visible links, with Shift on the final letter to queue a background tab.
 
 Use **⌘[ / ⌘]** for history, **Ctrl-Tab** to cycle tabs, **⌘W** to close, and **⇧⌘T** to reopen. YouTube uses **S/D** for slower/faster and **R** to reset. Local WebKit filtering is enabled by default. Set `filterAds` to false if a site breaks. Some ads can still play.
 

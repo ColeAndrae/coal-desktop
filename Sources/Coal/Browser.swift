@@ -74,7 +74,7 @@ final class Browser: NSView, WKNavigationDelegate, WKUIDelegate, NSTextFieldDele
         let focused = ownsFocus
         if FileManager.default.fileExists(atPath: file.path) {
             do { links = try JSONDecoder().decode(Library.self, from: Data(contentsOf: file)) }
-            catch { readOnly = true; report("Unreadable web.json. Saving disabled until relaunch.") }
+            catch { readOnly = true; persistentWarning = "Unreadable web.json. Saving disabled until relaunch." }
         }
         let urls = profile.config.restoreTabs ? links.tabs.compactMap(Address.safe) : []
         for url in urls { append(url) }
@@ -82,7 +82,7 @@ final class Browser: NSView, WKNavigationDelegate, WKUIDelegate, NSTextFieldDele
         if urls.isEmpty { present() }
         else { show(max(0, min(links.selected, urls.count - 1))) }
         if !profile.config.restoreTabs && !links.tabs.isEmpty { persist() }
-        if profile.config.filterAds && rules == nil { report("Filter unavailable. Web is unfiltered.") }
+        if profile.config.filterAds && rules == nil { persistentWarning = "Filter unavailable. Web is unfiltered."; report(persistentWarning) }
         if let url = pending { pending = nil; append(url); show(tabs.count - 1) }
         if focused { activate() }
     }
@@ -91,9 +91,10 @@ final class Browser: NSView, WKNavigationDelegate, WKUIDelegate, NSTextFieldDele
         guard let responder = window?.firstResponder as? NSView else { return false }
         return responder === self || responder.isDescendant(of: self) || responder === field.currentEditor()
     }
+    private var persistentWarning = ""
     private var readOnly = false
     private func report(_ message: String) {
-        error.stringValue = message
+        error.stringValue = message.isEmpty ? persistentWarning : message
     }
 
     func persist() {
@@ -175,6 +176,7 @@ final class Browser: NSView, WKNavigationDelegate, WKUIDelegate, NSTextFieldDele
     func present(address: Bool = false) {
         guard !restoring else { return }
         hints.stop()
+        report("")
         literal = false
         editing = address && current != nil
         field.isEnabled = true
@@ -184,7 +186,7 @@ final class Browser: NSView, WKNavigationDelegate, WKUIDelegate, NSTextFieldDele
         refresh()
     }
 
-    private func refresh() {
+    private func refresh(highlighting next: Int? = nil) {
         let q = field.stringValue
         rows = []
         if !editing {
@@ -205,7 +207,7 @@ final class Browser: NSView, WKNavigationDelegate, WKUIDelegate, NSTextFieldDele
                 }
             }
         }
-        selection = q.isEmpty && !rows.isEmpty ? index : -1
+        selection = q.isEmpty && !rows.isEmpty ? min(next ?? index, rows.count - 1) : -1
         drawRows()
     }
 
@@ -229,7 +231,10 @@ final class Browser: NSView, WKNavigationDelegate, WKUIDelegate, NSTextFieldDele
     }
 
     @objc private func clicked(_ b: NSButton) { selection = b.tag; accept() }
-    func controlTextDidChange(_ obj: Notification) { refresh() }
+    func controlTextDidChange(_ obj: Notification) {
+        report("")
+        refresh()
+    }
 
     private func accept() {
         if rows.indices.contains(selection) {
@@ -246,9 +251,10 @@ final class Browser: NSView, WKNavigationDelegate, WKUIDelegate, NSTextFieldDele
         } else { report("Enter a search or an HTTP(S) address.") }
     }
 
-    private func close(_ i: Int) {
+    private func close(_ i: Int, fromPicker: Bool = false) {
         guard tabs.indices.contains(i) else { return }
         if let url = address(i) { closed = Array(([url] + closed).prefix(12)) }
+        let removedActive = i == index
         let showing = !prompt.isHidden
         let page = tabs.remove(at: i)
         addresses.remove(at: i)
@@ -257,8 +263,14 @@ final class Browser: NSView, WKNavigationDelegate, WKUIDelegate, NSTextFieldDele
         page.removeFromSuperview()
         if i < index { index -= 1 }
         index = max(0, min(index, tabs.count - 1))
-        if !tabs.isEmpty { show(index) }
-        if tabs.isEmpty || showing { present() }
+        // Deleting a row should not reparent the still-active page. Keep
+        // the next row under the cursor, or select the preceding row at the end.
+        if removedActive && !tabs.isEmpty { show(index) }
+        if tabs.isEmpty { present() }
+        else if fromPicker {
+            prompt.isHidden = false
+            refresh(highlighting: i)
+        } else if showing { present() }
         activate()
         persist()
     }
@@ -276,7 +288,10 @@ final class Browser: NSView, WKNavigationDelegate, WKUIDelegate, NSTextFieldDele
         }
         if m == .command {
             switch k {
-            case "t", "l": present(address: k == "l"); activate()
+            case "t", "l":
+                present(address: k == "l")
+                activate()
+                if editing { field.selectText(nil) }
             case "j":
                 if let page = current, prompt.isHidden { hints.start(page, in: self) }
             case "w": close(index)
@@ -306,7 +321,7 @@ final class Browser: NSView, WKNavigationDelegate, WKUIDelegate, NSTextFieldDele
                 else { present(); activate() }
             } else if m.isEmpty && [36,76].contains(event.keyCode) { accept() }
             else if m.isEmpty && event.keyCode == 51 && !literal && field.stringValue.isEmpty && rows.indices.contains(selection) {
-                if let i = rows[selection].1 { close(i) }
+                if let i = rows[selection].1 { close(i, fromPicker: true) }
             } else if (m == .control && ["j","k"].contains(k)) ||
                         (m.isEmpty && ([125,126].contains(event.keyCode) ||
                          (field.stringValue.isEmpty && !rows.isEmpty && !literal && ["j","k"].contains(k)))) {
@@ -344,7 +359,7 @@ final class Browser: NSView, WKNavigationDelegate, WKUIDelegate, NSTextFieldDele
         if focused { activate() }
     }
     func webViewWebContentProcessDidTerminate(_ page: WKWebView) {
-        guard page === current else { return }
+        guard page === current, prompt.isHidden else { return }
         let focused = ownsFocus
         present(address: true)
         report("The page stopped. Press Return to reopen it.")
